@@ -18,6 +18,7 @@ add_library(AxiomUI STATIC
     widget_base.cpp
     cursor.cpp
     text.cpp
+    layout.cpp
 
     #[[
     widgets/panel_widget.cpp

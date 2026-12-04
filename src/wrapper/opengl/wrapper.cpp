@@ -815,11 +815,26 @@ void shader::dispatch_compute(glm::uvec3 work_groups) {
     glDispatchCompute(work_groups.x, work_groups.y, work_groups.z);
 }
 
-texture::texture(texture_asset& asset, texture_format format, int mip_levels) {
-    load(asset, format, mip_levels);
+texture::texture(texture_asset& asset, texture_format format, texture_filter filter_min, texture_filter filter_mag, int mip_levels) {
+    load(asset, format, filter_min, filter_mag, mip_levels);
 }
 
-void texture::load(texture_asset& asset, texture_format format, int mip_levels) {
+texture::texture(texture_asset3d& asset, texture_format format, texture_filter filter_min, texture_filter filter_mag, int mip_levels) {
+    load(asset, format, filter_min, filter_mag, mip_levels);
+}
+
+void texture::load(texture_asset& asset, texture_format format, texture_filter filter_min, texture_filter filter_mag, int mip_levels) {
+    GLenum filmin;
+    GLenum filmag;
+
+    if(filter_min == texture_filter::NEAREST) filmin = GL_NEAREST;
+    else if(filter_min == texture_filter::LINEAR) filmin = GL_LINEAR;
+    
+    if(filter_mag == texture_filter::NEAREST) filmag = GL_NEAREST;
+    else if(filter_mag == texture_filter::LINEAR) filmag = GL_LINEAR;
+    
+    //
+
     type = GL_TEXTURE_2D;
     if(id != 0xFFFFFFFF) glDeleteTextures(1, &id);
 
@@ -839,8 +854,44 @@ void texture::load(texture_asset& asset, texture_format format, int mip_levels) 
     glTexStorage2D(GL_TEXTURE_2D, mip_levels + 1, desc.formatbits, size.x, size.y);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, size.x, size.y, desc.format, desc.bits, data);
 
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filmin);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filmag);
+}
+
+void texture::load(texture_asset3d& asset, texture_format format, texture_filter filter_min, texture_filter filter_mag, int mip_levels) {
+    GLenum filmin;
+    GLenum filmag;
+
+    if(filter_min == texture_filter::NEAREST) filmin = GL_NEAREST;
+    else if(filter_min == texture_filter::LINEAR) filmin = GL_LINEAR;
+    
+    if(filter_mag == texture_filter::NEAREST) filmag = GL_NEAREST;
+    else if(filter_mag == texture_filter::LINEAR) filmag = GL_LINEAR;
+
+    //
+
+    type = GL_TEXTURE_3D;
+    if(id != 0xFFFFFFFF) glDeleteTextures(1, &id);
+
+    glGenTextures(1, &id);
+    glBindTexture(GL_TEXTURE_3D, id);
+    this->format = format;
+
+    size.x = asset.size.x;
+    size.y = asset.size.y;
+    size.z = asset.size.z;
+    num_channels = asset.num_channels;
+    uint8_t* data = asset.data.data();
+
+    texture_desc desc = get_texture_desc(format);
+
+    //
+
+    glTexStorage3D(GL_TEXTURE_3D, mip_levels + 1, desc.formatbits, size.x, size.y, size.z);
+    glTexSubImage3D(GL_TEXTURE_3D, 0, 0, 0, 0, size.x, size.y, size.z, desc.format, desc.bits, data);
+
+    glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, filmin);
+    glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, filmag);
 }
 
 bool texture::load(glm::uvec2 size, texture_format format) {

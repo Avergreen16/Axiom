@@ -1,0 +1,326 @@
+#include "layout.hpp"
+
+#include <numeric>
+
+namespace axiom {
+
+std::vector<float> layout_line(std::vector<float> weights, std::vector<float> sizes, std::vector<float> padding, std::vector<vec2> limits, float size) {
+    float accum = 0.0f;
+    float available = size;
+
+    for(uint i = 0; i < sizes.size(); ++i) {
+        float element_size = sizes[i];
+
+        available -= element_size;
+        if(i != sizes.size() - 1) available -= padding[i];
+    }
+    
+    for(uint i = 0; i < sizes.size(); ++i) {
+        vec2 lim = limits[i];
+        
+        float element_size = sizes[i];
+        vec2 range = lim - element_size;
+
+        bool flex = lim.x != lim.y;
+
+        if(flex && (available < 0 && range.x != 0.0 || available > 0 && range.y != 0.0)) {
+            accum += weights[i];
+        }
+    }
+   
+    for(uint i = 0; i < sizes.size(); ++i) {
+        vec2 lim = limits[i];
+        
+        float& element_size = sizes[i];
+        vec2 range = lim - element_size;
+
+        bool flex = lim.x != lim.y;
+
+        if(flex && (available < 0 && range.x != 0.0 || available > 0 && range.y != 0.0)) {
+            element_size = glm::clamp(element_size + weights[i] / accum * available, lim.x, lim.y);
+        }
+    }
+
+    return sizes;
+}
+
+
+void layout_grid(std::vector<float> weights, std::vector<float>& column_sizes, std::vector<float>& element_sizes, std::vector<ivec4> positions, std::vector<float> padding, std::vector<vec2> limits, uint num_columns, float size) {
+    static uint num_col = 3;
+    static uint num_constraints = 5;
+    static std::vector<std::vector<float>> x(num_constraints, std::vector<float>(num_col, 0.0f));
+    static std::vector<std::vector<float>> q(num_constraints, std::vector<float>(num_col, 0.0f));
+    
+    q = std::vector<std::vector<float>>(num_constraints, std::vector<float>(num_col, 0.0f));
+    static float available;
+    available = size;
+
+    std::vector<std::function<std::vector<float>(std::vector<float>)>> projections = {
+        [](std::vector<float> x0) -> std::vector<float> {
+            float target = 300.0f;
+            float total = x0[0] + x0[1];
+
+            std::vector<float> proj = x0;
+            
+            if(total < target) {
+                float diff = target - total;
+                diff /= 2;
+
+                proj[0] += diff;
+                proj[1] += diff;
+            }
+            
+            return proj;
+        },
+        [](std::vector<float> x0) -> std::vector<float> {
+            float target = 300.0f;
+            float total = x0[1] + x0[2];
+
+            std::vector<float> proj = x0;
+            
+            if(total < target) {
+                float diff = target - total;
+                diff /= 2;
+
+                proj[1] += diff;
+                proj[2] += diff;
+            }
+            
+            return proj;
+        },
+        [](std::vector<float> x0) -> std::vector<float> {
+            float target = 100.0f;
+            float total = x0[0];
+
+            std::vector<float> proj = x0;
+            if(total < target) {
+                float diff = target - total;
+                proj[0] += diff;
+            }
+            
+            return proj;
+        },
+        [](std::vector<float> x0) -> std::vector<float> {
+            float target = 100.0f;
+            float total = x0[2];
+
+            std::vector<float> proj = x0;
+            if(total < target) {
+                float diff = target - total;
+                proj[2] += diff;
+            }
+            
+            return proj;
+        },
+        [](std::vector<float> x0) -> std::vector<float> {
+            float target = available;
+            float total = x0[0] + x0[1] + x0[2];
+
+            std::vector<float> proj = x0;
+            if(total > target) {
+                float diff = target - total;
+                diff /= 3;
+
+                proj[0] += diff;
+                proj[1] += diff;
+                proj[2] += diff;
+            } else {
+                std::cout << total << " " << target << "\n";
+            }
+
+            return proj;
+        },
+        /*
+        [](std::vector<float> x0) -> std::vector<float> {
+            std::vector<float> proj = x0;
+            for(float& f : proj) f = glm::max(0.0f, f);
+            
+            return proj;
+        },*/
+    };
+
+    for(int i = 0; i < 10 * num_constraints; ++i) {
+        uint m = i % num_constraints;
+        std::vector<float> proj;
+        std::vector<float> x0 = x[(i - 1 + num_constraints) % num_constraints];
+        for(uint i = 0; i < x0.size(); ++i) x0[i] += q[m][i];
+
+        proj = projections[m](x0);
+
+        std::vector<float> qq = x0;
+        for(uint i = 0; i < x0.size(); ++i) qq[i] -= proj[i];
+
+        x[m] = proj;
+        q[m] = qq;
+    }
+
+    column_sizes = x.back();
+    //column_sizes = std::vector<float>(num_col, 0.0f);
+    //for(uint i = 0; i < num_constraints; ++i) for(uint j = 0; j < num_col; ++j) column_sizes[j] += x[i][j] / num_constraints;
+    
+    for(uint i = 0; i < element_sizes.size(); ++i) {
+        float element_size = 0.0;
+        
+        ivec4 widget_pos = positions[i];
+        for(uint j = 0; j < widget_pos.z; ++j) {
+            uint p = j + widget_pos.x;
+
+            element_size += column_sizes[p];
+        }
+        
+        vec2 lim = limits[i];
+
+        element_size = glm::clamp(element_size, lim.x, lim.y);
+
+        element_sizes[i] = element_size;
+    }
+}
+
+/*
+
+    
+    float accum = 0.0f;
+
+    std::vector<uint> is(element_sizes.size());
+    for(uint i = 0; i < is.size(); ++i) {
+        is[i] = i;
+    }
+
+    std::sort(is.begin(), is.end(), 
+        [&positions](const uint& a, const uint& b) {
+            return positions[a].z < positions[b].z || a < b;
+        }
+    );
+
+    //
+
+    std::vector<float> column_weights = weights;
+    //std::vector<float>& column_size = column_sizes;
+    std::vector<float> column_growth(weights.size(), 0.0f);
+
+    uint start = 0;
+    uint end = 0;
+
+    while(true) {
+        if(end == is.size()) break;
+
+        for(uint i = start; i < is.size(); ++i) {
+            if(is.size() == i + 1 || positions[is[i]].z != positions[is[i + 1]].z) {
+                end = i + 1;
+                break;
+            }
+        }
+
+        ivec2 range = {start, end};
+        start = end;
+
+        std::vector<uint> js(is.begin() + range.x, is.begin() + range.y);
+
+        for(uint i : js) {
+            ivec4 widget_pos = positions[i];
+
+            vec2 limit = limits[i];
+            float size = element_sizes[i];
+            
+            float space = 0.0f;
+            for(uint k = 0; k < widget_pos.z; ++k) {
+                uint p = k + widget_pos.x;
+
+                space += column_sizes[p];
+            }
+
+            if(limit.x != limit.y && size < limit.y && space < limit.y) {
+                std::vector<float> update = std::vector<float>(weights.size(), 0.0f);
+
+                float split = widget_pos.z;
+                float diff = (limit.y - space);
+
+                for(uint j = 0; j < widget_pos.z; ++j) {
+                    uint p = j + widget_pos.x;
+
+                    update[p] = glm::max(update[p], diff / split);
+                }
+                
+                for(uint i = 0; i < update.size(); ++i) column_sizes[i] += update[i];
+            }
+        }
+    }
+    
+    float current_size = std::accumulate(column_sizes.begin(), column_sizes.end(), 0.0f);
+    float delta = glm::max(0.0f, (current_size - size) / column_sizes.size());
+
+    std::vector<float> deltas(weights.size(), delta);
+    std::vector<bool> dbools(weights.size(), true);
+    uint n = weights.size();
+
+    for(uint i = 0; i < weights.size(); ++i) { 
+        float change = 0.0f;
+        if(column_sizes[i] - deltas[i] < 0.0f) {
+            float target = 0.0f;
+            float current = column_sizes[i] - deltas[i];
+
+            change = target - current;
+
+            dbools[i] = false;
+            --n;
+
+            deltas[i] = column_sizes[i];
+            
+            change /= n;
+        }
+
+        if(!dbools[i]) {
+            for(uint j = 0; j < weights.size(); ++j) {
+                if(dbools[j]) deltas[j] += change;
+            }
+        }
+    }
+    for(uint i = 0; i < weights.size(); ++i) { 
+        column_sizes[i] -= deltas[i];
+    }
+
+    for(uint i : is) {
+        float element_size = 0.0;
+        
+        ivec4 widget_pos = positions[i];
+        for(uint j = 0; j < widget_pos.z; ++j) {
+            uint p = j + widget_pos.x;
+
+            element_size += column_sizes[p];
+        }
+        
+        vec2 lim = limits[i];
+
+        element_size = glm::clamp(element_size, lim.x, lim.y);
+
+        element_sizes[i] = element_size;
+    }
+    */
+
+/*
+std::vector<float> layout_weights_stack(std::vector<float> weights, std::vector<float> sizes, std::vector<float> padding, std::vector<vec2> limits, float size) {
+    float max = 0.0;
+
+    for(uint i = 0; i < sizes.size(); ++i) {
+        if(limits[i].x == limits[i].y) sizes[i] = limits[i].x;
+        else if(weights[i] != 0.0) sizes[i] = glm::clamp(sizes[i], limits[i].x, glm::min(limits[i].y, size));
+
+        max = glm::max(sizes[i], max);
+    }
+
+    for(uint i = 0; i < sizes.size(); ++i) {
+        if(weights[i] == 0.0) sizes[i] = glm::clamp(sizes[i], limits[i].x, glm::min(limits[i].y, max));
+    }
+
+    return sizes;
+}
+*/
+
+/* FLAG
+
+for grids, take all of the rows and make a normalized weight for each, that sum up to one (divide each weight by the sum of all weights in the row, counting each widget once, regardless of the number of column spaces it takes up)
+then assign a weight to each column that is the sum of all the weights in that column, and solve normally (like a single row), then distribute (still need to decide how to handle widgets that take up more than one row space)
+
+*/
+
+}

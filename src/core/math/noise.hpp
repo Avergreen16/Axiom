@@ -54,6 +54,12 @@ struct noise_gen {
     static float perlin_noise(glm::vec3 position, float period, uint32_t octaves, uint32_t seed, float persistance = 0.5f);
 
     static float ridged_perlin_noise(glm::vec3 position, float period, uint32_t octaves, uint32_t seed, float persistance = 0.5f);
+    
+    static float voronoi_noise(glm::vec3 position, glm::ivec3 repeat, float period, uint32_t seed);
+
+    static float perlin_noise(glm::vec3 position, glm::ivec3 repeat, float period, uint32_t octaves, uint32_t seed, float persistance = 0.5f);
+
+    static float ridged_perlin_noise(glm::vec3 position, glm::ivec3 repeat, float period, uint32_t octaves, uint32_t seed, float persistance = 0.5f);
 
     //static std::vector<float> perlin_noise(vec3 pos, float period, uint32_t octaves, uint32_t seed, ivec3 size, float diff, float persistance = 0.5f);
     
@@ -62,8 +68,6 @@ struct noise_gen {
     //static std::vector<float> perlin_noise_normalized(vec3 pos, float period, uint32_t octaves, uint32_t seed, ivec3 size, float diff, float persistance = 0.5f);
     
     //static std::vector<float> ridged_perlin_noise_normalized(vec3 pos, float period, uint32_t octaves, uint32_t seed, ivec3 size, float diff, float persistance = 0.5f);
-    
-    void generate_noise(glm::ivec4 index, float* ptr);
 };
 
 }

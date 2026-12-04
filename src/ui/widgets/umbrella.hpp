@@ -3,6 +3,8 @@
 #include "ui/widgets/button_widget.hpp"
 #include "ui/widgets/checkbox_widget.hpp"
 #include "ui/widgets/column_widget.hpp"
+#include "ui/widgets/debug_grid_widget.hpp"
+#include "ui/widgets/debug_row_widget.hpp"
 #include "ui/widgets/debug_widget.hpp"
 #include "ui/widgets/drop_widget.hpp"
 #include "ui/widgets/grid_widget.hpp"

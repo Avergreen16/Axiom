@@ -330,6 +330,11 @@ enum class texture_format {
     DEPTHF,
 };
 
+enum class texture_filter {
+    NEAREST,
+    LINEAR
+};
+
 texture_desc get_texture_desc(texture_format f);
 uint get_texture_attachment(texture_attachment attachment);
 
@@ -340,13 +345,15 @@ struct texture {
     int num_channels;
     texture_format format;
 
-    texture(texture_asset& asset, texture_format format, int mip_levels = 0);
+    texture(texture_asset& asset, texture_format format, texture_filter filter_min = texture_filter::NEAREST, texture_filter filter_mag = texture_filter::NEAREST, int mip_levels = 0);
+    texture(texture_asset3d& asset, texture_format format, texture_filter filter_min = texture_filter::NEAREST, texture_filter filter_mag = texture_filter::NEAREST, int mip_levels = 0);
 
     texture(uint8_t* data, glm::uvec3 size, uint type, texture_format format, int mip_levels = 0);
     
     texture(glm::uvec3 size, uint type, texture_format format);
 
-    void load(texture_asset& asset, texture_format format, int mip_levels = 0);
+    void load(texture_asset& asset, texture_format format, texture_filter filter_min = texture_filter::NEAREST, texture_filter filter_mag = texture_filter::NEAREST, int mip_levels = 0);
+    void load(texture_asset3d& asset, texture_format format, texture_filter filter_min = texture_filter::NEAREST, texture_filter filter_mag = texture_filter::NEAREST, int mip_levels = 0);
 
     bool load(glm::uvec2 size, texture_format format);
 

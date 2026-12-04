@@ -54,6 +54,16 @@ void texture_asset::save(std::string path, bool flip) {
     stbi_write_png(path.c_str(), size.x, size.y, num_channels, data.data(), size.x * num_channels);
 }
 
+texture_asset3d texture_asset3d::load(std::vector<byte> data, uvec3 size, uint num_channels) {
+    texture_asset3d asset;
+
+    asset.size = size;
+    asset.num_channels = num_channels;
+    asset.data = data;
+
+    return asset;
+}
+
 text_asset text_asset::load(std::string path) {
     text_asset asset;
     

@@ -51,6 +51,16 @@ class texture_asset {
     static texture_asset load(std::vector<byte> data, uvec2 size, uint num_channels);
 };
 
+class texture_asset3d {
+    public:
+
+    std::vector<byte> data;
+    uvec3 size;
+    uint num_channels;
+
+    static texture_asset3d load(std::vector<byte> data, uvec3 size, uint num_channels);
+};
+
 class text_asset {
     public:
 

@@ -66,8 +66,11 @@ void grid_widget::init() {
             for(float f : space) available_space -= f;
                 
             for(int i = 0; i < children.size(); ++i) {
+                int column = i % num_columns;
+
                 auto& c0 = ui_system->widgets[children[i]];
-                if(c0->min_width != c0->max_width) c0->size.x = glm::clamp(c0->size.x + available_space * c0->weight_width / total_accum, c0->min_width, c0->max_width);
+                if(c0->weight_width == 0.0f) c0->size.x = glm::clamp(space[column], c0->min_width, c0->max_width);
+                else if(c0->min_width != c0->max_width) c0->size.x = glm::clamp(c0->size.x + available_space * c0->weight_width / total_accum, c0->min_width, c0->max_width);
             }
 
             // constrain x
@@ -84,9 +87,12 @@ void grid_widget::init() {
             }
                 
             for(int i = 0; i < children.size(); ++i) {
+                int column = i % num_columns;
+                
                 auto& c0 = ui_system->widgets[children[i]];
                 if(c0->min_width != c0->max_width && c0->size.x != c0->max_width && total_accum) {
-                    c0->size.x = glm::clamp(c0->min_width + max_x * c0->weight_width / total_accum, c0->min_width, c0->max_width);
+                    if(c0->weight_width == 0.0f) c0->size.x = glm::clamp(space[column], c0->min_width, c0->max_width);
+                    else c0->size.x = glm::clamp(c0->min_width + max_x * c0->weight_width / total_accum, c0->min_width, c0->max_width);
                 }
             }
         }

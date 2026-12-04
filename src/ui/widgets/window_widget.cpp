@@ -256,7 +256,7 @@ void window_widget::mesh() {
         ui_system.clip_spaces[clip].range = vec4(position, position + vec2(size.x, size.y + header));
         ui_system.clip_spaces[clip].radius = radius;
         
-        ui_system.clip_spaces[attachments[0].clip].range = {position, position + size};
+        if(attachments[0].clip != 0xFFFFFFFF) ui_system.clip_spaces[attachments[0].clip].range = {position, position + size};
 
 
         float text_scale = 1;
@@ -494,7 +494,7 @@ void window_widget::init() {
     
     widget_constraint c;
     c.func = [this, ui_system]() {
-        attachments[0].region = {position, size};
+        if(attachments[0].clip != 0xFFFFFFFF) attachments[0].region = {position, size};
 
         for(int i = 0; i < children.size(); ++i) {
             auto &p0 = ui_system->widgets[children[i]];

@@ -257,6 +257,189 @@ namespace axiom
         return sum;
     }
 
+    //
+    
+    float noise_gen::voronoi_noise(glm::vec3 position, glm::ivec3 repeat, float period, uint seed)
+    {
+        random32 random_(seed);
+
+        float dist = __FLT_MAX__;
+
+        glm::vec3 pos = position / period;
+
+        ivec3 cell_pos = glm::floor(pos);
+
+        for (int z = -1; z <= 1; ++z)
+        {
+            for (int y = -1; y <= 1; ++y)
+            {
+                for (int x = -1; x <= 1; ++x)
+                {
+                    ivec3 cell_point = cell_pos + ivec3(x, y, z);
+                    glm::vec3 pt = voronoi_vectors[hash_with_table(cell_point % repeat)] * 0.5f + 0.5f;
+
+                    float dist_pt = length((pos - vec3(cell_point)) - pt);
+
+                    dist = glm::min(dist_pt, dist);
+                }
+            }
+        }
+
+        return glm::clamp(dist, 0.0f, 1.0f);
+    }
+
+    float noise_gen::perlin_noise(glm::vec3 position, glm::ivec3 repeat, float period, uint octaves, uint seed, float persistance)
+    {
+        uint h = hash(seed);
+
+        float sum = 0.0;
+        float maximum = 0.0;
+        float power = 1;
+
+        position = position / period;
+
+        for (int i = 0; i < octaves; ++i)
+        {
+            glm::ivec3 corner_id = glm::ivec3(floor(position));
+            glm::vec3 fractional = glm::fract(position);
+            glm::ivec3 vector_origins[8] = {
+                corner_id,
+                corner_id + glm::ivec3(1, 0, 0),
+                corner_id + glm::ivec3(0, 1, 0),
+                corner_id + glm::ivec3(1, 1, 0),
+                corner_id + glm::ivec3(0, 0, 1),
+                corner_id + glm::ivec3(1, 0, 1),
+                corner_id + glm::ivec3(0, 1, 1),
+                corner_id + glm::ivec3(1, 1, 1)
+            };
+
+            glm::vec3 vecs[8] = {
+                get_vec(hash(vector_origins[0] % repeat, seed)),
+                get_vec(hash(vector_origins[1] % repeat, seed)),
+                get_vec(hash(vector_origins[2] % repeat, seed)),
+                get_vec(hash(vector_origins[3] % repeat, seed)),
+                get_vec(hash(vector_origins[4] % repeat, seed)),
+                get_vec(hash(vector_origins[5] % repeat, seed)),
+                get_vec(hash(vector_origins[6] % repeat, seed)),
+                get_vec(hash(vector_origins[7] % repeat, seed)),
+            };
+
+            float values[8];
+
+            for (int j = 0; j < 8; ++j)
+            {
+                vec3 origin = vector_origins[j];
+                vec3 vector = vecs[j];
+
+                vec3 offset = position - origin;
+
+                values[j] = dot(offset, vector);
+            }
+
+            fractional = glm::vec3(glm::smoothstep(0.0f, 1.0f, fractional.x), glm::smoothstep(0.0f, 1.0f, fractional.y), glm::smoothstep(0.0f, 1.0f, fractional.z));
+
+            float v = glm::mix(
+                glm::mix(
+                    glm::mix(values[0], values[1], fractional.x),
+                    glm::mix(values[2], values[3], fractional.x), fractional.y),
+                glm::mix(
+                    glm::mix(values[4], values[5], fractional.x),
+                    glm::mix(values[6], values[7], fractional.x), fractional.y),
+                fractional.z);
+
+            sum += v * power;
+            maximum += power;
+
+            power *= persistance;
+
+            position *= 2.0f;
+        }
+
+        sum /= maximum;
+
+        return sum;
+    }
+
+    float noise_gen::ridged_perlin_noise(glm::vec3 position, glm::ivec3 repeat, float period, uint octaves, uint seed, float persistance)
+    {
+        uint h = hash(seed);
+
+        float sum = 0.0;
+        float maximum = 0.0;
+        float power = 1;
+
+        position = position / period;
+
+        for (int i = 0; i < octaves; ++i)
+        {
+            glm::ivec3 corner_id = glm::ivec3(floor(position));
+            glm::vec3 fractional = glm::fract(position);
+            glm::ivec3 vector_origins[8] = {
+                corner_id,
+                corner_id + glm::ivec3(1, 0, 0),
+                corner_id + glm::ivec3(0, 1, 0),
+                corner_id + glm::ivec3(1, 1, 0),
+                corner_id + glm::ivec3(0, 0, 1),
+                corner_id + glm::ivec3(1, 0, 1),
+                corner_id + glm::ivec3(0, 1, 1),
+                corner_id + glm::ivec3(1, 1, 1)
+            };
+
+            glm::vec3 vecs[8] = {
+                get_vec(hash(vector_origins[0] % repeat, seed)),
+                get_vec(hash(vector_origins[1] % repeat, seed)),
+                get_vec(hash(vector_origins[2] % repeat, seed)),
+                get_vec(hash(vector_origins[3] % repeat, seed)),
+                get_vec(hash(vector_origins[4] % repeat, seed)),
+                get_vec(hash(vector_origins[5] % repeat, seed)),
+                get_vec(hash(vector_origins[6] % repeat, seed)),
+                get_vec(hash(vector_origins[7] % repeat, seed)),
+            };
+
+            //std::cout << vecs[0].x << " " << vecs[0].y << " " << vecs[0].z << "\n";
+
+            float values[8];
+
+            for (int j = 0; j < 8; ++j)
+            {
+                vec3 origin = vector_origins[j];
+                vec3 vector = vecs[j];
+
+                vec3 offset = position - origin;
+
+                values[j] = dot(offset, vector);
+            }
+
+            fractional = glm::vec3(glm::smoothstep(0.0f, 1.0f, fractional.x), glm::smoothstep(0.0f, 1.0f, fractional.y), glm::smoothstep(0.0f, 1.0f, fractional.z));
+
+            float v = glm::mix(
+                glm::mix(
+                    glm::mix(values[0], values[1], fractional.x),
+                    glm::mix(values[2], values[3], fractional.x), fractional.y),
+                glm::mix(
+                    glm::mix(values[4], values[5], fractional.x),
+                    glm::mix(values[6], values[7], fractional.x), fractional.y),
+                fractional.z);
+
+            v = 1.0f - glm::abs(v);
+            v *= v;
+            // v *= v;
+
+            sum += v * power;
+            maximum += power;
+
+            power *= persistance;
+
+            position *= 2.0f;
+        }
+
+        //std::cout << sum << "\n";
+
+        sum /= maximum;
+
+        return sum;
+    }
+
     /*
     std::vector<float> noise_gen::perlin_noise(vec3 pos, float period, uint octaves, uint seed, ivec3 size, float diff, float persistance)
     {
