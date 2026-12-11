@@ -8,6 +8,7 @@
 
 
 #include <ui/widgets/umbrella.hpp>
+#include <ui/layout.hpp>
 
 /*
 #include <ui/widgets/panel_widget.hpp>

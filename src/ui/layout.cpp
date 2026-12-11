@@ -44,119 +44,372 @@ std::vector<float> layout_line(std::vector<float> weights, std::vector<float> si
     return sizes;
 }
 
+std::vector<float> solve(uint num_steps, float size, vec2 limits0, vec2 limits1) {
+    uint num_variables = 10;
+    uint num_x_variables = 2;
+    uint num_equations = 7;
+    std::vector<float> tableau;
+    /*
+    tableau = {
+        1, 1,     0, 0, 0, 0, 1,      0, 0,      size,
+        1, 0,     1, 0, 0, 0, 0,      0, 0,      limits0.y,
+        0, 1,     0, 1, 0, 0, 0,      0, 0,      limits1.y,
+        1, 0,     0, 0, -1, 0, 0,     1, 0,      limits0.x,
+        0, 1,     0, 0, 0, -1, 0,     0, 1,      limits1.x,
+
+        1, 1,     0, 0, 0, 0, 0,      0, 0,      0,
+        0, 0,     0, 0, 0, 0, 0,     -1, -1,     0,
+    };
+    */
+
+    tableau = {
+        1, 1,     0, 0, 0, 0, 1,      0, 0,      size,
+        1, 0,     1, 0, 0, 0, 0,      0, 0,      limits0.y,
+        0, 1,     0, 1, 0, 0, 0,      0, 0,      limits1.y,
+        1, 0,     0, 0, -1, 0, 0,     1, 0,      limits0.x,
+        0, 1,     0, 0, 0, -1, 0,     0, 1,      limits1.x,
+
+        -1, -1,     0, 0, 0, 0, 0,      0, 0,      0,
+        0, 0,     0, 0, 0, 0, 0,     -1, -1,     0,
+    };
+
+    uint start = num_variables * (num_equations - 1);
+
+    for(uint i = 0; i < num_variables; ++i) {
+        uint a = num_variables * 6 + i;
+        uint b = num_variables * 3 + i;
+        uint c = num_variables * 4 + i;
+
+        tableau[a] += tableau[b];
+        tableau[a] += tableau[c];
+    }
+
+    // phase 1
+
+    uint total_steps = 0;
+
+    
+    while(true) {
+        uint step = 0;
+        if(total_steps >= num_steps) return tableau;
+
+        float min = 0.0001;
+        uint ii = 0xFFFFFFFF;
+        for(uint i = 0; i < num_variables - 1; ++i) {
+            uint j = start + i;
+
+            if(tableau[j] >= min) {
+                ii = i;
+                min = tableau[j];
+            }
+        }
+
+        if(ii == 0xFFFFFFFF) break;
+
+        min = axiom::max_float;
+        uint jj = 0xFFFFFFFF;
+        for(uint i = 0; i < num_equations - 2; ++i) {
+            uint j = num_variables * i + num_variables - 1;
+
+            float v = tableau[j] / tableau[num_variables * i + ii];
+
+            if(v < min && v > 0.0f) {
+                jj = i;
+                min = tableau[j];
+            }
+        }
+
+        if(jj == 0xFFFFFFFF) break;
+
+        for(uint i = 0; i < num_equations; ++i) {
+            if(i != jj) {
+
+                float current_ii = tableau[num_variables * jj + ii];
+                float current = tableau[num_variables * i + ii];
+
+                float ratio = current / current_ii;
+
+                for(uint j = 0; j < num_variables; ++j) {
+
+                    float target_ii = tableau[num_variables * jj + j];
+                    float& target = tableau[num_variables * i + j];
+
+                    target -= target_ii * ratio;
+                }
+            }
+        }
+
+        ++total_steps;
+        ++step;
+    }
+
+    // phase 2
+
+    num_variables -= 2;
+    num_equations -= 1;
+
+    std::vector<float> ntableau;
+    for(uint i = 0; i < tableau.size(); ++i) {
+        if(i % 10 != 7 && i % 10 != 8 && i / 10 < 6) {
+            ntableau.push_back(tableau[i]);
+        }
+    }
+
+    tableau = ntableau;
+
+    start = num_variables * (num_equations - 1);
+
+    ++total_steps;
+    if(total_steps >= num_steps) return tableau;
+
+    while(true) {
+        uint step = 0;
+        if(total_steps >= num_steps) return tableau;
+
+        float min = 0.0001;
+        uint ii = 0xFFFFFFFF;
+        for(uint i = 0; i < num_variables - 1; ++i) {
+            uint j = start + i;
+
+            if(tableau[j] >= min) {
+                ii = i;
+                min = tableau[j];
+            }
+        }
+
+        if(ii == 0xFFFFFFFF) break;
+
+        min = axiom::max_float;
+        uint jj = 0xFFFFFFFF;
+        for(uint i = 0; i < num_equations - 1; ++i) {
+            uint j = num_variables * i + num_variables - 1;
+
+            float v = tableau[j] / tableau[num_variables * i + ii];
+
+            if(v < min && v > 0.0f) {
+                jj = i;
+                min = tableau[j];
+            }
+        }
+
+        if(jj == 0xFFFFFFFF) break;
+
+        for(uint i = 0; i < num_equations; ++i) {
+            if(i != jj) {
+
+                float current_ii = tableau[num_variables * jj + ii];
+                float current = tableau[num_variables * i + ii];
+
+                float ratio = current / current_ii;
+
+                for(uint j = 0; j < num_variables; ++j) {
+
+                    float target_ii = tableau[num_variables * jj + j];
+                    float& target = tableau[num_variables * i + j];
+
+                    target -= target_ii * ratio;
+                }
+            }
+        }
+
+        ++total_steps;
+        ++step;
+    }
+
+    return tableau;
+}
+
 
 void layout_grid(std::vector<float> weights, std::vector<float>& column_sizes, std::vector<float>& element_sizes, std::vector<ivec4> positions, std::vector<float> padding, std::vector<vec2> limits, uint num_columns, float size) {
     static uint num_col = 3;
-    static uint num_constraints = 5;
-    static std::vector<std::vector<float>> x(num_constraints, std::vector<float>(num_col, 0.0f));
+    static uint num_constraints = 6;
     static std::vector<std::vector<float>> q(num_constraints, std::vector<float>(num_col, 0.0f));
     
-    q = std::vector<std::vector<float>>(num_constraints, std::vector<float>(num_col, 0.0f));
+    for(auto& b : column_sizes) if(glm::isnan(b) || glm::isinf(b)) b = 0.0f;
+
     static float available;
-    available = size;
+    static std::vector<vec2> lim;
 
-    std::vector<std::function<std::vector<float>(std::vector<float>)>> projections = {
-        [](std::vector<float> x0) -> std::vector<float> {
-            float target = 300.0f;
-            float total = x0[0] + x0[1];
+    static uint iter = 0;
 
-            std::vector<float> proj = x0;
-            
-            if(total < target) {
-                float diff = target - total;
-                diff /= 2;
-
-                proj[0] += diff;
-                proj[1] += diff;
-            }
-            
-            return proj;
-        },
-        [](std::vector<float> x0) -> std::vector<float> {
-            float target = 300.0f;
-            float total = x0[1] + x0[2];
-
-            std::vector<float> proj = x0;
-            
-            if(total < target) {
-                float diff = target - total;
-                diff /= 2;
-
-                proj[1] += diff;
-                proj[2] += diff;
-            }
-            
-            return proj;
-        },
-        [](std::vector<float> x0) -> std::vector<float> {
-            float target = 100.0f;
-            float total = x0[0];
-
-            std::vector<float> proj = x0;
-            if(total < target) {
-                float diff = target - total;
-                proj[0] += diff;
-            }
-            
-            return proj;
-        },
-        [](std::vector<float> x0) -> std::vector<float> {
-            float target = 100.0f;
-            float total = x0[2];
-
-            std::vector<float> proj = x0;
-            if(total < target) {
-                float diff = target - total;
-                proj[2] += diff;
-            }
-            
-            return proj;
-        },
-        [](std::vector<float> x0) -> std::vector<float> {
-            float target = available;
-            float total = x0[0] + x0[1] + x0[2];
-
-            std::vector<float> proj = x0;
-            if(total > target) {
-                float diff = target - total;
-                diff /= 3;
-
-                proj[0] += diff;
-                proj[1] += diff;
-                proj[2] += diff;
-            } else {
-                std::cout << total << " " << target << "\n";
-            }
-
-            return proj;
-        },
-        /*
-        [](std::vector<float> x0) -> std::vector<float> {
-            std::vector<float> proj = x0;
-            for(float& f : proj) f = glm::max(0.0f, f);
-            
-            return proj;
-        },*/
-    };
-
-    for(int i = 0; i < 10 * num_constraints; ++i) {
-        uint m = i % num_constraints;
-        std::vector<float> proj;
-        std::vector<float> x0 = x[(i - 1 + num_constraints) % num_constraints];
-        for(uint i = 0; i < x0.size(); ++i) x0[i] += q[m][i];
-
-        proj = projections[m](x0);
-
-        std::vector<float> qq = x0;
-        for(uint i = 0; i < x0.size(); ++i) qq[i] -= proj[i];
-
-        x[m] = proj;
-        q[m] = qq;
+    if(available != size || lim.size() != limits.size() || !(lim == limits) || iter >= 15) {
+        iter = 0;
+        q = std::vector<std::vector<float>>(num_constraints, std::vector<float>(num_col, 0.0f));
     }
 
-    column_sizes = x.back();
-    //column_sizes = std::vector<float>(num_col, 0.0f);
-    //for(uint i = 0; i < num_constraints; ++i) for(uint j = 0; j < num_col; ++j) column_sizes[j] += x[i][j] / num_constraints;
+    uint num_variables = 10;
+    uint num_x_variables = 2;
+    uint num_equations = 7;
+    std::vector<float> tableau;
+    tableau = {
+        1, 1,     0, 0, 0, 0, 1,      0, 0,      size,
+        1, 0,     1, 0, 0, 0, 0,      0, 0,      limits[0].y,
+        0, 1,     0, 1, 0, 0, 0,      0, 0,      limits[1].y,
+        1, 0,     0, 0, -1, 0, 0,     1, 0,      limits[0].x,
+        0, 1,     0, 0, 0, -1, 0,     0, 1,      limits[1].x,
+
+        1, 1,     0, 0, 0, 0, 0,      0, 0,      0,
+        0, 0,     0, 0, 0, 0, 0,     -1, -1,     0,
+    };
+
+    uint start = num_variables * (num_equations - 1);
+
+    for(uint i = 0; i < num_variables; ++i) {
+        uint a = num_variables * 6 + i;
+        uint b = num_variables * 3 + i;
+        uint c = num_variables * 4 + i;
+
+        tableau[a] += tableau[b];
+        tableau[a] += tableau[c];
+    }
+
+    // phase 1
+
+    
+    while(true) {
+        uint step = 0;
+
+        float min = 0.0001;
+        uint ii = 0xFFFFFFFF;
+        for(uint i = 0; i < num_variables - 1; ++i) {
+            uint j = start + i;
+
+            if(tableau[j] >= min) {
+                ii = i;
+                min = tableau[j];
+            }
+        }
+
+        if(ii == 0xFFFFFFFF) break;
+
+        min = axiom::max_float;
+        uint jj = 0xFFFFFFFF;
+        for(uint i = 0; i < num_equations - 2; ++i) {
+            uint j = num_variables * i + num_variables - 1;
+
+            float v = tableau[j] / tableau[num_variables * i + ii];
+
+            if(v < min && v > 0.0f) {
+                jj = i;
+                min = tableau[j];
+            }
+        }
+
+        if(jj == 0xFFFFFFFF) break;
+
+        for(uint i = 0; i < num_equations; ++i) {
+            if(i != jj) {
+
+                float current_ii = tableau[num_variables * jj + ii];
+                float current = tableau[num_variables * i + ii];
+
+                float ratio = current / current_ii;
+
+                for(uint j = 0; j < num_variables; ++j) {
+
+                    float target_ii = tableau[num_variables * jj + j];
+                    float& target = tableau[num_variables * i + j];
+
+                    target -= target_ii * ratio;
+                }
+            }
+        }
+
+        ++step;
+    }
+
+    // phase 2
+
+    num_variables -= 2;
+    num_equations -= 1;
+
+    std::vector<float> ntableau;
+    for(uint i = 0; i < tableau.size(); ++i) {
+        if(i % 10 != 7 && i % 10 != 8 && i / 10 < 6) {
+            ntableau.push_back(tableau[i]);
+        }
+    }
+
+    tableau = ntableau;
+
+    start = num_variables * (num_equations - 1);
+
+    while(true) {
+        uint step = 0;
+
+        float min = 0.0001;
+        uint ii = 0xFFFFFFFF;
+        for(uint i = 0; i < num_variables - 1; ++i) {
+            uint j = start + i;
+
+            if(tableau[j] >= min) {
+                ii = i;
+                min = tableau[j];
+            }
+        }
+
+        if(ii == 0xFFFFFFFF) break;
+
+        min = axiom::max_float;
+        uint jj = 0xFFFFFFFF;
+        for(uint i = 0; i < num_equations - 1; ++i) {
+            uint j = num_variables * i + num_variables - 1;
+
+            float v = tableau[j] / tableau[num_variables * i + ii];
+
+            if(v < min && v > 0.0f) {
+                jj = i;
+                min = tableau[j];
+            }
+        }
+
+        if(jj == 0xFFFFFFFF) break;
+
+        for(uint i = 0; i < num_equations; ++i) {
+            if(i != jj) {
+
+                float current_ii = tableau[num_variables * jj + ii];
+                float current = tableau[num_variables * i + ii];
+
+                float ratio = current / current_ii;
+
+                for(uint j = 0; j < num_variables; ++j) {
+
+                    float target_ii = tableau[num_variables * jj + j];
+                    float& target = tableau[num_variables * i + j];
+
+                    target -= target_ii * ratio;
+                }
+            }
+        }
+
+        ++step;
+    }
+    
+    /*
+    for(uint i = 0; i < num_equations; ++i) {
+        for(uint j = 0; j < num_variables; ++j) {
+            uint ii = num_variables * i + j;
+
+            std::cout << variables[ii] << " ";
+        }
+
+        std::cout << "\n";
+    }
+    std::cout << "\n";
+    */
+
+    column_sizes.resize(num_x_variables);
+    for(uint i = 0; i < num_x_variables; ++i) {
+        for(uint j = 0; j < num_equations; ++j) {
+            uint ii = num_variables * j + i;
+
+            if(tableau[ii] > 0.01) {
+                column_sizes[i] = tableau[num_variables * j + num_variables - 1];
+                break;
+            }
+        }
+    }
     
     for(uint i = 0; i < element_sizes.size(); ++i) {
         float element_size = 0.0;
@@ -170,7 +423,7 @@ void layout_grid(std::vector<float> weights, std::vector<float>& column_sizes, s
         
         vec2 lim = limits[i];
 
-        element_size = glm::clamp(element_size, lim.x, lim.y);
+        //element_size = glm::clamp(element_size, lim.x, lim.y);
 
         element_sizes[i] = element_size;
     }
