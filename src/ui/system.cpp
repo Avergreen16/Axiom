@@ -181,43 +181,6 @@ void ui_system::call() {
     std::vector<ulong> roots;
     for(auto& [key, widget] : widgets) if(widget->parent == NULL_WIDGET) roots.push_back(key);
 
-    for(ulong root : roots) {
-        std::vector<ulong> path = {root};
-        std::vector<ulong> child_ids = {0};
-        //
-
-        std::vector<ulong> widget_ids;
-
-        path = {root};
-        child_ids = {0};
-        while(true) {
-            if(path.size() == 0) break;
-
-            auto& widget = widgets[path.back()];
-            auto* container = widget->container();
-
-            if(child_ids.back() == 0) widget_ids.push_back(path.back());
-
-            if(container && container->children.size() <= child_ids.back() || !container) {
-                // go up
-                path.pop_back();
-                child_ids.pop_back();
-            } else {
-                if(container) path.push_back(container->children[child_ids.back()]);
-
-                ++child_ids.back();
-                child_ids.push_back(0);
-            }
-        }
-
-        for(ulong i : widget_ids) {
-            if(widgets.contains(i)) {
-                auto& widget = widgets[i];
-                widget->handle_inputs();
-            }
-        }
-    }
-
     std::vector<axiom::text*> text;
 
     for(auto& [ulong, w] : widgets) {
@@ -469,6 +432,53 @@ void ui_system::call() {
 
     vertices.insert(vertices.end(), selection_vertices.begin(), selection_vertices.end());
 
+    for(ulong k : delete_buffer) {
+        if(widgets.contains(k)) widgets[k]->on_delete();
+
+        widgets.erase(k);
+    }
+    delete_buffer.clear();
+
+    roots.clear();
+    for(auto& [key, widget] : widgets) if(widget->parent == NULL_WIDGET) roots.push_back(key);
+    
+    for(ulong root : roots) {
+        std::vector<ulong> path = {root};
+        std::vector<ulong> child_ids = {0};
+        //
+
+        std::vector<ulong> widget_ids;
+
+        path = {root};
+        child_ids = {0};
+        while(true) {
+            if(path.size() == 0) break;
+
+            auto& widget = widgets[path.back()];
+            auto* container = widget->container();
+
+            if(child_ids.back() == 0) widget_ids.push_back(path.back());
+
+            if(container && container->children.size() <= child_ids.back() || !container) {
+                // go up
+                path.pop_back();
+                child_ids.pop_back();
+            } else {
+                if(container) path.push_back(container->children[child_ids.back()]);
+
+                ++child_ids.back();
+                child_ids.push_back(0);
+            }
+        }
+
+        for(ulong i : widget_ids) {
+            if(widgets.contains(i)) {
+                auto& widget = widgets[i];
+                widget->handle_inputs();
+            }
+        }
+    }
+    
     if(render_system.ctx->cursor_hidden && !render_system.ctx->cursor_disabled && render_system.ctx->cursor_in_window()) {
         std::vector<ui_vertex> cursor_vertices = mesh_cursor(cursor.cursor_mode, render_system.ctx->cursor_pos);
 
@@ -476,13 +486,6 @@ void ui_system::call() {
     } else if(!render_system.ctx->cursor_hidden && !render_system.ctx->cursor_disabled && render_system.ctx->cursor_in_window()) {
         render_system.ctx->set_cursor(cursor.cursor_mode);
     }
-
-    for(ulong k : delete_buffer) {
-        if(widgets.contains(k)) widgets[k]->on_delete();
-
-        widgets.erase(k);
-    }
-    delete_buffer.clear();
 
     // text
 

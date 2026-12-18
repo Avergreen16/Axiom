@@ -116,16 +116,23 @@ vec3 calculate_flow(vec3 pos, float delta, vec3 scale) {
 }
 
 vec3 calculate_sflow(vec3 pos, vec3 start, out float storm_factor) {
-    vec2 s = vec2(0.15, 0.09);
+    vec2 s = vec2(0.15, 0.09) * 0.33;
 
-    pos /= vec3(1.0, s);
+    vec2 q = pos.yz / s;
 
-    vec3 r = cross(vec3(1.0, 0.0, 0.0), pos) * vec3(1.0, s / max(s.x, s.y));
+    float r2 = dot(q, q);
 
-    float fade = smoothstep(1.0, 0.5, length(pos.yz));
-    storm_factor = max(storm_factor, smoothstep(0.75, 0.5, length(pos.yz)));
+    storm_factor = exp(-0.5 * r2);
 
-    return r * fade;
+    float strength = 0.2;
+
+    vec3 v = vec3(
+        0.0,
+        -pos.z / (s.y * s.y),
+         pos.y / (s.x * s.x)
+    );
+
+    return v * storm_factor * strength;
 }
 
 
@@ -166,20 +173,18 @@ vec3 calculate_flow(vec3 start, float time, out vec3 storm_pos, out float storm_
     vec3 offset = vec3(0.0);
 
     for(uint i = 0; i < num; ++i) {
-        pos += 0.5 * offset;
+        pos += offset * 0.5;
 
         float sf = 0.0;
         vec3 turbulence = calculate_flow(pos, 0.01, vec3(0.2, 0.2, 1.0));
         vec3 belts = cross(normalize(pos), vec3(0.0, 0.0, 1.0))  * clamp((texture(noise_texture, vec3(0.0, 0.0, pos.z * 0.3 + 0.476)).r * 2.0 - 1.0) * 200.0, -1.0, 1.0);
-        vec3 storms = calculate_sflow(pos, start, sf) * 4.0;
+        vec3 storms = calculate_sflow(pos, start, sf);
+        //storms = vec3(0.0);
 
-        offset = storms * sf + belts * (1.0 - sf) + turbulence;
-        vec3 soffset = storms * sf + turbulence;
+        offset = storms * sf + (turbulence + belts) * (1.0 - sf);
+        offset = offset * displacement;
 
-        offset = offset * (time + 0.5) * displacement;
-
-        storm_pos += soffset * (time + 0.5) * displacement;
-        pos += 0.5 * offset;
+        pos += offset * 0.5;
     }
 
 
@@ -317,11 +322,22 @@ void main() {
     vec3 color1 = hsv(5.6, 0.1, 0.8);
     vec3 color2 = hsv(5.5, 0.7, 0.5);
 
-    float col0 = texture(noise_texture, vec3(0.0, 0.0, p0.z * 0.5 + 0.253)).r + texture(noise_texture, vec3(0.0, 0.0, p0.z * 4.0 + 0.253)).r * 0.1;
-    float col1 = texture(noise_texture, vec3(0.0, 0.0, p1.z * 0.5 + 0.253)).r + texture(noise_texture, vec3(0.0, 0.0, p1.z * 4.0 + 0.253)).r * 0.1;
+    float col0 = texture(noise_texture, vec3(0.0, 0.0, p0.z * 0.5 + 0.253)).r + (texture(noise_texture, vec3(0.0, 0.0, p0.z * 10.0 + 0.253)).r - 0.5) * 0.33;
+    float col1 = texture(noise_texture, vec3(0.0, 0.0, p1.z * 0.5 + 0.253)).r + (texture(noise_texture, vec3(0.0, 0.0, p1.z * 10.0 + 0.253)).r - 0.5) * 0.33;
+
+    float f0 = log(sf0) / -0.5;
+    float f1 = log(sf1) / -0.5;
+
+    sf0 = smoothstep(0.5, 0.35, f0);
+    sf1 = smoothstep(0.5, 0.35, f1);
+    
+    float colv0 = texture(noise_texture, vec3(0.0, 0.0, f0 * 4.0)).r;
+    float colv1 = texture(noise_texture, vec3(0.0, 0.0, f1 * 4.0)).r;
 
     vec3 c0 = mix(color0, color1, clamp((col0 - 0.5) * 5.0 + 0.5, 0.0, 1.0));
     vec3 c1 = mix(color0, color1, clamp((col1 - 0.5) * 5.0 + 0.5, 0.0, 1.0));
+    vec3 cv0 = mix(color0, color2, clamp((colv0 - 0.5) * 5.0 + 0.5, 0.0, 1.0));
+    vec3 cv1 = mix(color0, color2, clamp((colv1 - 0.5) * 5.0 + 0.5, 0.0, 1.0));
     //
 
     float n = texture(noise_texture, v0 * 3.0 + vec3(0.5, 0.9, 0.12)).r * 2.0 - 1.0;
@@ -348,7 +364,10 @@ void main() {
 
     //
 
-    vec3 c = mix(c0, c1, m);
+    vec3 c = c0;//mix(c0, c1, m);
+    vec3 s = cv0;//mix(cv0, cv1, m);
+
+    c = mix(c, s, mix(sf0, sf1, m));
 
     frag_color.xyz = c;
     frag_normal = vec4(norm, 1.0);

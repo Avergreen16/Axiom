@@ -44,44 +44,44 @@ std::vector<float> layout_line(std::vector<float> weights, std::vector<float> si
     return sizes;
 }
 
-std::vector<float> solve(uint num_steps, float size, vec2 limits0, vec2 limits1) {
-    uint num_variables = 10;
-    uint num_x_variables = 2;
-    uint num_equations = 7;
-    std::vector<float> tableau;
-    /*
-    tableau = {
-        1, 1,     0, 0, 0, 0, 1,      0, 0,      size,
-        1, 0,     1, 0, 0, 0, 0,      0, 0,      limits0.y,
-        0, 1,     0, 1, 0, 0, 0,      0, 0,      limits1.y,
-        1, 0,     0, 0, -1, 0, 0,     1, 0,      limits0.x,
-        0, 1,     0, 0, 0, -1, 0,     0, 1,      limits1.x,
+std::vector<float> solve(uint num_steps, float size, vec2 limits0, vec2 limits1, ivec3& tableau_size) {
+    tableau_size = {12, 8, 2};
+    uint num_aux = 3;
+    uint num_var = 2;
+    std::vector<float> tableau = {
+        1, 1,     0, 0, 0, 0, 1, 0,      0, 0, 0,      size,
+        0.5, 1,     0, 0, 0, 0, 0, -1,      0, 0, 1,      size * 0.5,
+        1, 0,     1, 0, 0, 0, 0, 0,      0, 0, 0,      limits0.y,
+        0, 1,     0, 1, 0, 0, 0, 0,      0, 0, 0,      limits1.y,
+        1, 0,     0, 0, -1, 0, 0, 0,     1, 0, 0,      limits0.x,
+        0, 1,     0, 0, 0, -1, 0, 0,     0, 1, 0,      limits1.x,
 
-        1, 1,     0, 0, 0, 0, 0,      0, 0,      0,
-        0, 0,     0, 0, 0, 0, 0,     -1, -1,     0,
+        1, 1,     0, 0, 0, 0, 0, 0,      0, 0, 0,      0,
+        0, 0,     0, 0, 0, 0, 0, 0,     -1, -1, -1,     0,
     };
-    */
-
-    tableau = {
-        1, 1,     0, 0, 0, 0, 1,      0, 0,      size,
-        1, 0,     1, 0, 0, 0, 0,      0, 0,      limits0.y,
+    std::vector<float> tableau2 = {
+        1, 1,     0, 0, 0, 0, 1,      0, 0,     size,
+        1, 0,     1, 0, 0, 0, 0,     0, 0,      limits0.y,
         0, 1,     0, 1, 0, 0, 0,      0, 0,      limits1.y,
-        1, 0,     0, 0, -1, 0, 0,     1, 0,      limits0.x,
-        0, 1,     0, 0, 0, -1, 0,     0, 1,      limits1.x,
+        1, 0,     0, 0, -1, 0, 0,     1, 0,     limits0.x,
+        0, 1,     0, 0, 0, -1, 0,     0, 1,     limits1.x,
 
-        -1, -1,     0, 0, 0, 0, 0,      0, 0,      0,
+        1, 1,     0, 0, 0, 0, 0,      0, 0,   0,
         0, 0,     0, 0, 0, 0, 0,     -1, -1,     0,
     };
 
-    uint start = num_variables * (num_equations - 1);
+    uint start = tableau_size.x * (tableau_size.y - 1);
 
-    for(uint i = 0; i < num_variables; ++i) {
-        uint a = num_variables * 6 + i;
-        uint b = num_variables * 3 + i;
-        uint c = num_variables * 4 + i;
+    for(uint i = 0; i < tableau_size.x; ++i) {
+        uint x = tableau_size.x * 7 + i;
 
-        tableau[a] += tableau[b];
-        tableau[a] += tableau[c];
+        uint a = tableau_size.x * 1 + i;
+        uint b = tableau_size.x * 4 + i;
+        uint c = tableau_size.x * 5 + i;
+
+        tableau[x] += tableau[a];
+        tableau[x] += tableau[b];
+        tableau[x] += tableau[c];
     }
 
     // phase 1
@@ -95,10 +95,10 @@ std::vector<float> solve(uint num_steps, float size, vec2 limits0, vec2 limits1)
 
         float min = 0.0001;
         uint ii = 0xFFFFFFFF;
-        for(uint i = 0; i < num_variables - 1; ++i) {
+        for(uint i = 0; i < tableau_size.x - 1; ++i) {
             uint j = start + i;
 
-            if(tableau[j] >= min) {
+            if(tableau[j] > min) {
                 ii = i;
                 min = tableau[j];
             }
@@ -108,33 +108,47 @@ std::vector<float> solve(uint num_steps, float size, vec2 limits0, vec2 limits1)
 
         min = axiom::max_float;
         uint jj = 0xFFFFFFFF;
-        for(uint i = 0; i < num_equations - 2; ++i) {
-            uint j = num_variables * i + num_variables - 1;
+        for(uint i = 0; i < tableau_size.y - 2; ++i) {
+            uint j = tableau_size.x * i + tableau_size.x - 1;
 
-            float v = tableau[j] / tableau[num_variables * i + ii];
+            float v = tableau[j] / tableau[tableau_size.x * i + ii];
 
-            if(v < min && v > 0.0f) {
+            if(abs(tableau[tableau_size.x * i + ii]) > 0.0001f && v < min && v > 0.0f) {
                 jj = i;
-                min = tableau[j];
+                min = v;
             }
         }
 
         if(jj == 0xFFFFFFFF) break;
 
-        for(uint i = 0; i < num_equations; ++i) {
+        for(uint i = 0; i < tableau_size.y; ++i) {
+            float current_ii = tableau[tableau_size.x * jj + ii];
+            float current = tableau[tableau_size.x * i + ii];
+
+            float ratio = current / current_ii;
+
             if(i != jj) {
+                for(uint j = 0; j < tableau_size.x; ++j) {
 
-                float current_ii = tableau[num_variables * jj + ii];
-                float current = tableau[num_variables * i + ii];
-
-                float ratio = current / current_ii;
-
-                for(uint j = 0; j < num_variables; ++j) {
-
-                    float target_ii = tableau[num_variables * jj + j];
-                    float& target = tableau[num_variables * i + j];
+                    float target_ii = tableau[tableau_size.x * jj + j];
+                    float& target = tableau[tableau_size.x * i + j];
 
                     target -= target_ii * ratio;
+                }
+            }
+        }
+        
+        for(uint i = 0; i < tableau_size.y; ++i) {
+            float current_ii = tableau[tableau_size.x * jj + ii];
+            float current = 1.0f;
+
+            float ratio = current / current_ii;
+
+            if(i == jj) {
+                for(uint j = 0; j < tableau_size.x; ++j) {
+                    float& target = tableau[tableau_size.x * i + j];
+
+                    target *= ratio;
                 }
             }
         }
@@ -145,19 +159,23 @@ std::vector<float> solve(uint num_steps, float size, vec2 limits0, vec2 limits1)
 
     // phase 2
 
-    num_variables -= 2;
-    num_equations -= 1;
-
     std::vector<float> ntableau;
     for(uint i = 0; i < tableau.size(); ++i) {
-        if(i % 10 != 7 && i % 10 != 8 && i / 10 < 6) {
+        bool remove = false;
+        if((i % tableau_size.x) >= (tableau_size.x - num_aux - 1) && (i % tableau_size.x) < (tableau_size.x - 1)) remove = true;
+        if(i / tableau_size.x == tableau_size.y - 1) remove = true;
+
+        if(!remove) {
             ntableau.push_back(tableau[i]);
         }
     }
+    tableau_size.x -= num_aux;
+    tableau_size.y -= 1;
+    tableau_size.z -= 1;
 
     tableau = ntableau;
 
-    start = num_variables * (num_equations - 1);
+    start = tableau_size.x * (tableau_size.y - 1);
 
     ++total_steps;
     if(total_steps >= num_steps) return tableau;
@@ -168,10 +186,10 @@ std::vector<float> solve(uint num_steps, float size, vec2 limits0, vec2 limits1)
 
         float min = 0.0001;
         uint ii = 0xFFFFFFFF;
-        for(uint i = 0; i < num_variables - 1; ++i) {
+        for(uint i = 0; i < tableau_size.x - 1; ++i) {
             uint j = start + i;
 
-            if(tableau[j] >= min) {
+            if(tableau[j] > min && abs(tableau[j]) > 0.0001f) {
                 ii = i;
                 min = tableau[j];
             }
@@ -181,33 +199,47 @@ std::vector<float> solve(uint num_steps, float size, vec2 limits0, vec2 limits1)
 
         min = axiom::max_float;
         uint jj = 0xFFFFFFFF;
-        for(uint i = 0; i < num_equations - 1; ++i) {
-            uint j = num_variables * i + num_variables - 1;
+        for(uint i = 0; i < tableau_size.y - 1; ++i) {
+            uint j = tableau_size.x * i + tableau_size.x - 1;
 
-            float v = tableau[j] / tableau[num_variables * i + ii];
+            float v = tableau[j] / tableau[tableau_size.x * i + ii];
 
-            if(v < min && v > 0.0f) {
+            if(abs(tableau[tableau_size.x * i + ii]) > 0.0001f && v < min && v > 0.0f) {
                 jj = i;
-                min = tableau[j];
+                min = v;
             }
         }
 
         if(jj == 0xFFFFFFFF) break;
 
-        for(uint i = 0; i < num_equations; ++i) {
+        for(uint i = 0; i < tableau_size.y; ++i) {
+            float current_ii = tableau[tableau_size.x * jj + ii];
+            float current = tableau[tableau_size.x * i + ii];
+
+            float ratio = current / current_ii;
+
             if(i != jj) {
+                for(uint j = 0; j < tableau_size.x; ++j) {
 
-                float current_ii = tableau[num_variables * jj + ii];
-                float current = tableau[num_variables * i + ii];
-
-                float ratio = current / current_ii;
-
-                for(uint j = 0; j < num_variables; ++j) {
-
-                    float target_ii = tableau[num_variables * jj + j];
-                    float& target = tableau[num_variables * i + j];
+                    float target_ii = tableau[tableau_size.x * jj + j];
+                    float& target = tableau[tableau_size.x * i + j];
 
                     target -= target_ii * ratio;
+                }
+            }
+        }
+        
+        for(uint i = 0; i < tableau_size.y; ++i) {
+            float current_ii = tableau[tableau_size.x * jj + ii];
+            float current = 1.0f;
+
+            float ratio = current / current_ii;
+
+            if(i == jj) {
+                for(uint j = 0; j < tableau_size.x; ++j) {
+                    float& target = tableau[tableau_size.x * i + j];
+
+                    target *= ratio;
                 }
             }
         }
@@ -237,9 +269,8 @@ void layout_grid(std::vector<float> weights, std::vector<float>& column_sizes, s
         q = std::vector<std::vector<float>>(num_constraints, std::vector<float>(num_col, 0.0f));
     }
 
-    uint num_variables = 10;
+    ivec2 tableau_size = {10, 7};
     uint num_x_variables = 2;
-    uint num_equations = 7;
     std::vector<float> tableau;
     tableau = {
         1, 1,     0, 0, 0, 0, 1,      0, 0,      size,
@@ -252,12 +283,12 @@ void layout_grid(std::vector<float> weights, std::vector<float>& column_sizes, s
         0, 0,     0, 0, 0, 0, 0,     -1, -1,     0,
     };
 
-    uint start = num_variables * (num_equations - 1);
+    uint start = tableau_size.x * (tableau_size.y - 1);
 
-    for(uint i = 0; i < num_variables; ++i) {
-        uint a = num_variables * 6 + i;
-        uint b = num_variables * 3 + i;
-        uint c = num_variables * 4 + i;
+    for(uint i = 0; i < tableau_size.x; ++i) {
+        uint a = tableau_size.x * 6 + i;
+        uint b = tableau_size.x * 3 + i;
+        uint c = tableau_size.x * 4 + i;
 
         tableau[a] += tableau[b];
         tableau[a] += tableau[c];
@@ -271,7 +302,7 @@ void layout_grid(std::vector<float> weights, std::vector<float>& column_sizes, s
 
         float min = 0.0001;
         uint ii = 0xFFFFFFFF;
-        for(uint i = 0; i < num_variables - 1; ++i) {
+        for(uint i = 0; i < tableau_size.x - 1; ++i) {
             uint j = start + i;
 
             if(tableau[j] >= min) {
@@ -284,10 +315,10 @@ void layout_grid(std::vector<float> weights, std::vector<float>& column_sizes, s
 
         min = axiom::max_float;
         uint jj = 0xFFFFFFFF;
-        for(uint i = 0; i < num_equations - 2; ++i) {
-            uint j = num_variables * i + num_variables - 1;
+        for(uint i = 0; i < tableau_size.y - 2; ++i) {
+            uint j = tableau_size.x * i + tableau_size.x - 1;
 
-            float v = tableau[j] / tableau[num_variables * i + ii];
+            float v = tableau[j] / tableau[tableau_size.x * i + ii];
 
             if(v < min && v > 0.0f) {
                 jj = i;
@@ -297,18 +328,18 @@ void layout_grid(std::vector<float> weights, std::vector<float>& column_sizes, s
 
         if(jj == 0xFFFFFFFF) break;
 
-        for(uint i = 0; i < num_equations; ++i) {
+        for(uint i = 0; i < tableau_size.y; ++i) {
             if(i != jj) {
 
-                float current_ii = tableau[num_variables * jj + ii];
-                float current = tableau[num_variables * i + ii];
+                float current_ii = tableau[tableau_size.x * jj + ii];
+                float current = tableau[tableau_size.x * i + ii];
 
                 float ratio = current / current_ii;
 
-                for(uint j = 0; j < num_variables; ++j) {
+                for(uint j = 0; j < tableau_size.x; ++j) {
 
-                    float target_ii = tableau[num_variables * jj + j];
-                    float& target = tableau[num_variables * i + j];
+                    float target_ii = tableau[tableau_size.x * jj + j];
+                    float& target = tableau[tableau_size.x * i + j];
 
                     target -= target_ii * ratio;
                 }
@@ -320,8 +351,8 @@ void layout_grid(std::vector<float> weights, std::vector<float>& column_sizes, s
 
     // phase 2
 
-    num_variables -= 2;
-    num_equations -= 1;
+    tableau_size.x -= 2;
+    tableau_size.y -= 1;
 
     std::vector<float> ntableau;
     for(uint i = 0; i < tableau.size(); ++i) {
@@ -332,14 +363,14 @@ void layout_grid(std::vector<float> weights, std::vector<float>& column_sizes, s
 
     tableau = ntableau;
 
-    start = num_variables * (num_equations - 1);
+    start = tableau_size.x * (tableau_size.y - 1);
 
     while(true) {
         uint step = 0;
 
         float min = 0.0001;
         uint ii = 0xFFFFFFFF;
-        for(uint i = 0; i < num_variables - 1; ++i) {
+        for(uint i = 0; i < tableau_size.x - 1; ++i) {
             uint j = start + i;
 
             if(tableau[j] >= min) {
@@ -352,10 +383,10 @@ void layout_grid(std::vector<float> weights, std::vector<float>& column_sizes, s
 
         min = axiom::max_float;
         uint jj = 0xFFFFFFFF;
-        for(uint i = 0; i < num_equations - 1; ++i) {
-            uint j = num_variables * i + num_variables - 1;
+        for(uint i = 0; i < tableau_size.y - 1; ++i) {
+            uint j = tableau_size.x * i + tableau_size.x - 1;
 
-            float v = tableau[j] / tableau[num_variables * i + ii];
+            float v = tableau[j] / tableau[tableau_size.x * i + ii];
 
             if(v < min && v > 0.0f) {
                 jj = i;
@@ -365,18 +396,18 @@ void layout_grid(std::vector<float> weights, std::vector<float>& column_sizes, s
 
         if(jj == 0xFFFFFFFF) break;
 
-        for(uint i = 0; i < num_equations; ++i) {
+        for(uint i = 0; i < tableau_size.y; ++i) {
             if(i != jj) {
 
-                float current_ii = tableau[num_variables * jj + ii];
-                float current = tableau[num_variables * i + ii];
+                float current_ii = tableau[tableau_size.x * jj + ii];
+                float current = tableau[tableau_size.x * i + ii];
 
                 float ratio = current / current_ii;
 
-                for(uint j = 0; j < num_variables; ++j) {
+                for(uint j = 0; j < tableau_size.x; ++j) {
 
-                    float target_ii = tableau[num_variables * jj + j];
-                    float& target = tableau[num_variables * i + j];
+                    float target_ii = tableau[tableau_size.x * jj + j];
+                    float& target = tableau[tableau_size.x * i + j];
 
                     target -= target_ii * ratio;
                 }
@@ -387,9 +418,9 @@ void layout_grid(std::vector<float> weights, std::vector<float>& column_sizes, s
     }
     
     /*
-    for(uint i = 0; i < num_equations; ++i) {
-        for(uint j = 0; j < num_variables; ++j) {
-            uint ii = num_variables * i + j;
+    for(uint i = 0; i < tableau_size.y; ++i) {
+        for(uint j = 0; j < tableau_size.x; ++j) {
+            uint ii = tableau_size.x * i + j;
 
             std::cout << variables[ii] << " ";
         }
@@ -401,11 +432,11 @@ void layout_grid(std::vector<float> weights, std::vector<float>& column_sizes, s
 
     column_sizes.resize(num_x_variables);
     for(uint i = 0; i < num_x_variables; ++i) {
-        for(uint j = 0; j < num_equations; ++j) {
-            uint ii = num_variables * j + i;
+        for(uint j = 0; j < tableau_size.y; ++j) {
+            uint ii = tableau_size.x * j + i;
 
             if(tableau[ii] > 0.01) {
-                column_sizes[i] = tableau[num_variables * j + num_variables - 1];
+                column_sizes[i] = tableau[tableau_size.x * j + tableau_size.x - 1];
                 break;
             }
         }

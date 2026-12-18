@@ -49,11 +49,12 @@ void render_widget::handle_inputs() {
     axiom::ui_system* ui_system = &axiom::ecs.get_system<axiom::ui_system>();
 
     target->framebuffer.bind();
+
+    if(target->size != ivec2(size)) target->set_size(ivec2(size));
+
     axiom::set_viewport({0, 0, target->size.x, target->size.y});
     axiom::set_clear_color(vec4(0.0f));
     axiom::clear_framebuffer(true, true, false);
-
-    if(target->size != ivec2(size)) target->set_size(ivec2(size));
     
     //target->call();
     callback(this);

@@ -7,10 +7,10 @@ layout(location = 0) out vec4 frag_color;
 layout(location = 0) uniform mat4 view;
 layout(location = 1) uniform mat4 proj;
 layout(location = 2) uniform ivec2 size;
-layout(location = 3) uniform uint num_equations;
-layout(location = 4) uniform uint num_variables;
-layout(location = 5) uniform float variables[70];
-layout(location = 75) uniform float variables2[70];
+layout(location = 3) uniform ivec3 tableau_size0;
+layout(location = 4) uniform ivec3 tableau_size1;
+layout(location = 5) uniform float variables[100];
+layout(location = 105) uniform float variables2[100];
 
 mat4 inv_view = inverse(view);
 mat4 inv_proj = inverse(proj);
@@ -173,22 +173,18 @@ void main() {
     if(is_xline) frag_color = vec4(base_color * 2.0, 1.0);
     else if(is_yline) frag_color = vec4(base_color * 2.0, 1.0);
 
-    //
-    uint nes = 5;
-    uint nvs = 10;
-
     bool is_solution = true;
     
-    for(uint i = 0; i < nes; ++i) {
-        uint start_index = nvs * i;
+    for(uint i = 0; i < (tableau_size1.y - tableau_size1.z); ++i) {
+        uint start_index = tableau_size1.x * i;
 
         float xc = variables2[start_index];
         float yc = variables2[start_index + 1];
 
         float offset = 0.0;
-        //for(uint i = 2; i < nvs - 1; ++i) offset += variables2[start_index + i];
+        //for(uint i = 2; i < tableau_size1.x - 1; ++i) offset += variables2[start_index + i];
 
-        float RHS = variables2[start_index + nvs - 1];
+        float RHS = variables2[start_index + tableau_size1.x - 1];
 
         // equation is 
         // xc * x + yc * y + offset = rhs;
@@ -201,7 +197,7 @@ void main() {
         float dy = dFdy(value);
 
         int sign = 0;
-        for(uint i = 2; i < 7; ++i) {
+        for(uint i = 2; i < tableau_size1.x - 4; ++i) {
             if(variables2[start_index + i] == -1.0) {
                 sign = -1;
             } else if(variables2[start_index + i] == 1.0) {
@@ -212,41 +208,52 @@ void main() {
         if(sign == -1 && value < RHS) is_solution = false;
         if(sign == 1 && value > RHS) is_solution = false;
 
-        if(value - dx < RHS != value + dx < RHS || value - dy < RHS != value + dy < RHS) frag_color = vec4(hsv(1.0, 0.5, 1.0), 1.0);
+        uint n = 0;
+        n += uint(value - dx - dy < RHS);
+        n += uint(value - dx + dy < RHS);
+        n += uint(value + dx - dy < RHS);
+        n += uint(value + dx + dy < RHS);
+
+        if(n == 2 || n == 3) frag_color = vec4(hsv(1.0, 0.5, 1.0), 1.0);
     }
 
     ivec2 center_px = ivec2(floor(center * vec2(size) / ((edge - center) * 2.0)));
-    ivec2 coord = ivec2(gl_FragCoord.xy) + center_px;
+    ivec2 coord = ivec2(gl_FragCoord.xy);// + center_px;
 
     if(is_solution) {
-        if(int(coord.x + coord.y) % 16 == 0) frag_color = blend(frag_color, vec4(hsv(1.0, 0.5, 1.0), 1.0));
+        frag_color = blend(frag_color, vec4(hsv(1.0, 0.5, 1.0), 0.25));
     }
 
-    nes = num_equations;
-    if(nes > 0) nes -= 1;
+    bool is_basic[12];
+    float values[12];
+    for(uint i = 0; i < 12; ++i) values[i] = 0.0;
 
-    bool is_basic[10];
-    for(uint i = 0; i < num_variables; ++i) {
+    for(uint i = 0; i < tableau_size0.x; ++i) {
+
         uint ct = 0;
-        for(uint j = 0; j < num_equations; ++j) {
-            if(variables[j * num_variables + i] > 0.001) {
+        for(uint j = 0; j < tableau_size0.y; ++j) {
+            if(abs(variables[j * tableau_size0.x + i]) > 0.001) {
                 ++ct;
+                values[i] = variables[(j + 1) * tableau_size0.x - 1];
             }
         }
 
         is_basic[i] = ct == 1;
+        if(ct != 1) {
+            values[i] = 0.0;
+        }
     } 
 
-    for(uint i = 0; i < nes; ++i) {
-        uint start_index = num_variables * i;
+    for(uint i = 0; i < (tableau_size1.y - tableau_size1.z); ++i) {
+        uint start_index = tableau_size1.x * i;
 
-        float xc = variables[start_index];
-        float yc = variables[start_index + 1];
+        float xc = variables2[start_index];
+        float yc = variables2[start_index + 1];
 
         float offset = 0.0;
-        //for(uint i = 2; i < num_variables - 1; ++i) offset += variables[start_index + i];
+        for(uint i = 2; i < tableau_size1.x - 1; ++i) offset += variables2[start_index + i] * values[i];
 
-        float RHS = variables[start_index + num_variables - 1];
+        float RHS = variables2[start_index + tableau_size1.x - 1];
 
         // equation is 
         // xc * x + yc * y + offset = rhs;
@@ -256,16 +263,20 @@ void main() {
         float x = coords.x;
         float y = coords.y;
 
-        if(!is_basic[0]) x = 0.0;
-        if(!is_basic[1]) y = 0.0;
-
         float value = xc * x + yc * y;
 
         float dx = dFdx(value);
         float dy = dFdy(value);
 
-        if(value - dx < RHS != value + dx < RHS || value - dy < RHS != value + dy < RHS) {
-            vec4 v = vec4(hsv(0.0, 0.95, 1.0), 1.0);
+
+        uint n = 0;
+        n += uint(value - dx * 0.5 - dy * 0.5 < RHS);
+        n += uint(value - dx * 0.5 + dy * 0.5 < RHS);
+        n += uint(value + dx * 0.5 - dy * 0.5 < RHS);
+        n += uint(value + dx * 0.5 + dy * 0.5 < RHS);
+
+        if(n == 2 || n == 3) {
+            vec4 v = vec4(hsv(0.0, 0.75, 1.0), 1.0);
             frag_color = blend(frag_color, v);
         }
     }
